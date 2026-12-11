@@ -1,6 +1,13 @@
 import SwiftUI
 import UserNotifications
 
+/// Public legal and support pages, linked from Settings and the sign-in screen.
+enum LegalLinks {
+    static let privacyPolicy = URL(string: "https://nudgedeck.app/privacy.html")!
+    static let termsOfService = URL(string: "https://nudgedeck.app/terms.html")!
+    static let support = URL(string: "mailto:hello@nudgedeck.app")!
+}
+
 struct SettingsView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var store: GameStore
@@ -154,6 +161,22 @@ struct SettingsView: View {
                 } footer: {
                     Text("Delete account permanently removes your profile and unpairs you if you're in a season.")
                 }
+
+                Section("About") {
+                    Link(destination: LegalLinks.privacyPolicy) {
+                        Label("Privacy Policy", systemImage: "hand.raised")
+                    }
+                    .accessibilityIdentifier("openPrivacyPolicy")
+                    Link(destination: LegalLinks.termsOfService) {
+                        Label("Terms of Service", systemImage: "doc.text")
+                    }
+                    .accessibilityIdentifier("openTermsOfService")
+                    Link(destination: LegalLinks.support) {
+                        Label("Contact Support", systemImage: "envelope")
+                    }
+                    .accessibilityIdentifier("openSupport")
+                    LabeledContent("Version", value: Self.appVersion)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.canvas)
@@ -166,17 +189,17 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $confirmingUnpair) {
                 UnpairSheet(seasonAlreadyOver: seasonAlreadyOver)
-                    .presentationDetents([.medium])
+                    .presentationDetents([.medium, .large])
                     .environmentObject(store)
             }
             .sheet(isPresented: $confirmingSignOut) {
                 SignOutSheet()
-                    .presentationDetents([.medium])
+                    .presentationDetents([.medium, .large])
                     .environmentObject(session)
             }
             .sheet(isPresented: $confirmingDeleteAccount) {
                 DeleteAccountSheet()
-                    .presentationDetents([.medium])
+                    .presentationDetents([.medium, .large])
                     .environmentObject(session)
                     .environmentObject(store)
             }
@@ -193,6 +216,9 @@ struct SettingsView: View {
             }
             .onChange(of: me?.remindersEnabled) { _, newValue in
                 if let newValue { remindersEnabled = newValue }
+            }
+            .onChange(of: me) { previous, current in
+                syncFromProfile(previous: previous, current: current)
             }
         }
     }
@@ -234,13 +260,40 @@ struct SettingsView: View {
         guard !loaded, let me else { return }
         name = me.name
         remindersEnabled = me.areRemindersEnabled
-        savedQuietHours = me.quietHours
-        if let quiet = me.quietHours {
-            quietEnabled = true
+        applySavedQuietHours(me.quietHours)
+        loaded = true
+    }
+
+    /// Picks up a profile that loads after `onAppear` or changes elsewhere, without
+    /// overwriting edits the user hasn't saved yet.
+    private func syncFromProfile(previous: Player?, current: Player?) {
+        guard let current else { return }
+        guard loaded else {
+            loadFromProfile()
+            return
+        }
+        if name == previous?.name {
+            name = current.name
+        }
+        if !hasUnsavedQuietHours, current.quietHours != savedQuietHours {
+            applySavedQuietHours(current.quietHours)
+        }
+    }
+
+    private func applySavedQuietHours(_ quiet: QuietHours?) {
+        savedQuietHours = quiet
+        quietEnabled = quiet != nil
+        if let quiet {
             quietStart = GameFormatting.date(fromMinutes: quiet.startMinutes)
             quietEnd = GameFormatting.date(fromMinutes: quiet.endMinutes)
         }
-        loaded = true
+    }
+
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
     }
 
     private func saveQuietHours() async {

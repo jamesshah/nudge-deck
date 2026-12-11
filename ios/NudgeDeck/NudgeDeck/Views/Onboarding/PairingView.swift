@@ -5,6 +5,8 @@ struct PairingView: View {
     @EnvironmentObject private var store: GameStore
     @State private var timeframeDays = 30
     @State private var inviteCode = ""
+    @State private var confirmingSignOut = false
+    @State private var confirmingDeleteAccount = false
 
     private let timeframes = [7, 30, 90, 180]
 
@@ -27,9 +29,18 @@ struct PairingView: View {
             .navigationTitle("Pair up")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Sign out") { Task { await session.signOut() } }
+                    AccountMenu(
+                        confirmingSignOut: $confirmingSignOut,
+                        confirmingDeleteAccount: $confirmingDeleteAccount
+                    )
                 }
             }
+            .accountSheets(
+                confirmingSignOut: $confirmingSignOut,
+                confirmingDeleteAccount: $confirmingDeleteAccount,
+                session: session,
+                store: store
+            )
         }
     }
 
@@ -97,6 +108,8 @@ struct WaitingForPartnerView: View {
     let couple: Couple
     @State private var showingCustomCard = false
     @State private var copied = false
+    @State private var confirmingSignOut = false
+    @State private var confirmingDeleteAccount = false
 
     var body: some View {
         NavigationStack {
@@ -160,10 +173,19 @@ struct WaitingForPartnerView: View {
                     Button("Cancel invite", role: .destructive) { Task { await store.cancelInvite() } }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Sign out") { Task { await session.signOut() } }
+                    AccountMenu(
+                        confirmingSignOut: $confirmingSignOut,
+                        confirmingDeleteAccount: $confirmingDeleteAccount
+                    )
                 }
             }
             .sheet(isPresented: $showingCustomCard) { CustomCardSheet() }
+            .accountSheets(
+                confirmingSignOut: $confirmingSignOut,
+                confirmingDeleteAccount: $confirmingDeleteAccount,
+                session: session,
+                store: store
+            )
         }
     }
 
@@ -173,6 +195,57 @@ struct WaitingForPartnerView: View {
 
         Get the app: \(AppConfig.appStoreURL.absoluteString)
         """
+    }
+}
+
+/// Sign out / Delete account entry point for the screens shown before pairing,
+/// so account deletion is reachable without a partner.
+private struct AccountMenu: View {
+    @EnvironmentObject private var session: SessionStore
+    @Binding var confirmingSignOut: Bool
+    @Binding var confirmingDeleteAccount: Bool
+
+    var body: some View {
+        Menu {
+            Button {
+                confirmingSignOut = true
+            } label: {
+                Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+            }
+            .accessibilityIdentifier("openSignOut")
+            Button(role: .destructive) {
+                confirmingDeleteAccount = true
+            } label: {
+                Label("Delete account", systemImage: "trash")
+            }
+            .accessibilityIdentifier("openDeleteAccount")
+        } label: {
+            Label("Account", systemImage: "person.crop.circle")
+        }
+        .disabled(session.isWorking)
+        .accessibilityIdentifier("openAccountMenu")
+    }
+}
+
+private extension View {
+    func accountSheets(
+        confirmingSignOut: Binding<Bool>,
+        confirmingDeleteAccount: Binding<Bool>,
+        session: SessionStore,
+        store: GameStore
+    ) -> some View {
+        self
+            .sheet(isPresented: confirmingSignOut) {
+                SignOutSheet()
+                    .presentationDetents([.medium, .large])
+                    .environmentObject(session)
+            }
+            .sheet(isPresented: confirmingDeleteAccount) {
+                DeleteAccountSheet()
+                    .presentationDetents([.medium, .large])
+                    .environmentObject(session)
+                    .environmentObject(store)
+            }
     }
 }
 

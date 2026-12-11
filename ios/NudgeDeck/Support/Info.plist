@@ -32,15 +32,11 @@
 		<true/>
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Record a voice note as proof you completed a card.</string>
+	<string>Record a voice note as proof you completed a Nudge to share with your partner.</string>
 	<key>POSTHOG_HOST</key>
 	<string>$(POSTHOG_HOST)</string>
 	<key>POSTHOG_PROJECT_TOKEN</key>
 	<string>$(POSTHOG_PROJECT_TOKEN)</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>remote-notification</string>
-	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

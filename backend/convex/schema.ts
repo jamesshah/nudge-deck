@@ -21,6 +21,8 @@ export default defineSchema({
   users: defineTable({
     name: v.string(),
     appleSub: v.optional(v.string()),
+    // Sign in with Apple refresh token, kept only so account deletion can call /auth/revoke.
+    appleRefreshToken: v.optional(v.string()),
     isDevAccount: v.optional(v.boolean()),
     timeZone: v.string(),
     utcOffsetMinutes: v.number(),
@@ -58,7 +60,10 @@ export default defineSchema({
     endSeasonJobId: v.optional(v.id("_scheduled_functions")),
     endingSoonJobId: v.optional(v.id("_scheduled_functions")),
     newSeasonReminderJobId: v.optional(v.id("_scheduled_functions")),
-  }).index("by_inviteCode", ["inviteCode"]),
+  })
+    .index("by_inviteCode", ["inviteCode"])
+    .index("by_playerA", ["playerA"])
+    .index("by_playerB", ["playerB"]),
 
   cards: defineTable({
     slug: v.optional(v.string()),

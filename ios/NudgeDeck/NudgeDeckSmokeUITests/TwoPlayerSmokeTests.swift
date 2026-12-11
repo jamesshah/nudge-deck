@@ -122,29 +122,7 @@ final class TwoPlayerSmokeTests: XCTestCase {
 
     /// The session token lives in the Keychain, which survives reinstalls, so an earlier run may still be signed in.
     private func signOutIfNeeded(_ nameField: XCUIElement) {
-        if nameField.waitForExistence(timeout: 8) { return }
-        let declinePrimer = app.buttons["notificationPrimerDecline"]
-        if declinePrimer.exists && declinePrimer.isHittable {
-            declinePrimer.tap()
-        }
-        let settingsTab = app.tabBars.buttons["Settings"]
-        if settingsTab.exists {
-            settingsTab.tap()
-            let signOut = app.buttons["openSignOut"]
-            for _ in 0..<6 {
-                if signOut.waitForExistence(timeout: 1) && signOut.isHittable { break }
-                app.swipeUp()
-            }
-            if signOut.exists {
-                signOut.tap()
-                let confirm = app.buttons["confirmSignOut"]
-                if confirm.waitForExistence(timeout: 3) { confirm.tap() }
-            } else if app.buttons["Sign out"].exists {
-                app.buttons["Sign out"].firstMatch.tap()
-            }
-        } else if app.buttons["Sign out"].exists {
-            app.buttons["Sign out"].firstMatch.tap()
-        }
+        signOutIfNeeded(app: app, nameField: nameField)
     }
 
     private func tapWhenReady(_ element: XCUIElement, timeout: TimeInterval = 10) {
@@ -232,6 +210,20 @@ final class AccountSettingsUITests: XCTestCase {
         XCTAssertTrue(couple is NSNull, "Partner should be unpaired after account delete")
     }
 
+    func testDeleteAccountBeforePairing() throws {
+        let nameField = app.textFields["Your name"]
+        signOutIfNeeded(nameField)
+        XCTAssertTrue(nameField.waitForExistence(timeout: 20))
+
+        try signInDev(app: app, as: "SoloAcct\(suffix)")
+        XCTAssertTrue(app.buttons["Create invite"].waitForExistence(timeout: 15), "Pairing screen didn't appear after sign-in")
+
+        openAccountMenuItem(app: app, identifier: "openDeleteAccount", label: "Delete account")
+        XCTAssertTrue(app.staticTexts["Delete account?"].waitForExistence(timeout: 5))
+        app.buttons["confirmDeleteAccount"].tap()
+        XCTAssertTrue(nameField.waitForExistence(timeout: 15), "Delete account should return to sign-in")
+    }
+
     private func openSettingsAccountSection(buttonIdentifier: String = "openSignOut") {
         app.tabBars.buttons["Settings"].tap()
         let target = app.buttons[buttonIdentifier]
@@ -243,6 +235,13 @@ final class AccountSettingsUITests: XCTestCase {
     }
 
     private func signOutIfNeeded(_ nameField: XCUIElement) {
+        signOutIfNeeded(app: app, nameField: nameField)
+    }
+}
+
+private extension XCTestCase {
+    /// Signs out from Settings when paired, or via the Account menu on the pairing / invite screens.
+    func signOutIfNeeded(app: XCUIApplication, nameField: XCUIElement) {
         if nameField.waitForExistence(timeout: 8) { return }
         let declinePrimer = app.buttons["notificationPrimerDecline"]
         if declinePrimer.exists && declinePrimer.isHittable {
@@ -258,19 +257,34 @@ final class AccountSettingsUITests: XCTestCase {
             }
             if signOut.exists {
                 signOut.tap()
-                let confirm = app.buttons["confirmSignOut"]
-                if confirm.waitForExistence(timeout: 3) { confirm.tap() }
-            } else if app.buttons["Sign out"].exists {
-                // Pairing screen still uses a plain Sign out button.
-                app.buttons["Sign out"].firstMatch.tap()
+                confirmSignOutIfShown(app: app)
             }
-        } else if app.buttons["Sign out"].exists {
-            app.buttons["Sign out"].firstMatch.tap()
+            return
+        }
+        openAccountMenuItem(app: app, identifier: "openSignOut", label: "Sign out")
+        confirmSignOutIfShown(app: app)
+    }
+
+    /// Pre-pairing screens tuck Sign out / Delete account inside the Account toolbar menu.
+    func openAccountMenuItem(app: XCUIApplication, identifier: String, label: String) {
+        let direct = app.buttons[identifier]
+        if !(direct.exists && direct.isHittable) {
+            let menu = app.buttons["openAccountMenu"]
+            if menu.waitForExistence(timeout: 3) { menu.tap() }
+        }
+        let item = app.buttons[identifier]
+        if item.waitForExistence(timeout: 3) {
+            item.tap()
+        } else if app.buttons[label].waitForExistence(timeout: 2) {
+            app.buttons[label].firstMatch.tap()
         }
     }
-}
 
-private extension XCTestCase {
+    private func confirmSignOutIfShown(app: XCUIApplication) {
+        let confirm = app.buttons["confirmSignOut"]
+        if confirm.waitForExistence(timeout: 3) { confirm.tap() }
+    }
+
     func signInDev(app: XCUIApplication, as name: String) throws {
         let nameField = app.textFields["Your name"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 10))

@@ -50,7 +50,14 @@ export const signInDev = mutation({
 });
 
 export const signInWithApple = action({
-  args: { identityToken: v.string(), name: nullable(v.string()), ...deviceTime },
+  args: {
+    identityToken: v.string(),
+    // One-time code from the iOS credential; exchanged for a refresh token so
+    // account deletion can revoke Sign in with Apple.
+    authorizationCode: nullable(v.string()),
+    name: nullable(v.string()),
+    ...deviceTime,
+  },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> => {
     const audience = process.env.APPLE_BUNDLE_ID ?? "com.jamesshah.nudgedeck";
@@ -66,9 +73,21 @@ export const signInWithApple = action({
       console.error("Apple identity token rejected", error);
       throw new ConvexError("Sign in with Apple failed. Please try again.");
     }
+    let appleRefreshToken: string | null = null;
+    if (args.authorizationCode) {
+      try {
+        appleRefreshToken = await ctx.runAction(internal.appleAuth.exchangeAuthorizationCode, {
+          authorizationCode: args.authorizationCode,
+        });
+      } catch (error) {
+        // Revocation support is best-effort; never block sign-in on it.
+        console.error("Apple authorization code exchange failed", error);
+      }
+    }
     return await ctx.runMutation(internal.auth.upsertAppleUser, {
       appleSub: sub,
       name: cleanName(args.name),
+      ...(appleRefreshToken ? { appleRefreshToken } : {}),
       timeZone: args.timeZone,
       utcOffsetMinutes: args.utcOffsetMinutes,
     });
@@ -76,7 +95,12 @@ export const signInWithApple = action({
 });
 
 export const upsertAppleUser = internalMutation({
-  args: { appleSub: v.string(), name: v.optional(v.string()), ...deviceTime },
+  args: {
+    appleSub: v.string(),
+    name: v.optional(v.string()),
+    appleRefreshToken: v.optional(v.string()),
+    ...deviceTime,
+  },
   returns: v.string(),
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -93,6 +117,7 @@ export const upsertAppleUser = internalMutation({
         timeZone: args.timeZone,
         utcOffsetMinutes: args.utcOffsetMinutes,
         ...(shouldSetName ? { name: args.name } : {}),
+        ...(args.appleRefreshToken ? { appleRefreshToken: args.appleRefreshToken } : {}),
       });
     } else {
       // Apple only shares the name on the very first sign-in; the client caches it
@@ -100,6 +125,7 @@ export const upsertAppleUser = internalMutation({
       userId = await ctx.db.insert("users", {
         name: args.name ?? "Player",
         appleSub: args.appleSub,
+        ...(args.appleRefreshToken ? { appleRefreshToken: args.appleRefreshToken } : {}),
         timeZone: args.timeZone,
         utcOffsetMinutes: args.utcOffsetMinutes,
       });
