@@ -5,6 +5,10 @@
 # CONVEX_DEPLOY_KEY must be the production deploy key for loyal-lapwing-231.
 # A preview deploy key would create a preview deployment named after the branch
 # instead of updating staging. The App Store backend is a different deployment.
+#
+# XCODE_CLOUD_TAG_TOKEN must be a fine-grained PAT scoped to this repository
+# with Contents: Read and write. Tag pushes made with the default GITHUB_TOKEN
+# no longer trigger Xcode Cloud's Tag Changes start condition.
 name: TestFlight
 
 on:
@@ -16,7 +20,7 @@ on:
       - ".github/**"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: testflight-main
@@ -30,6 +34,7 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -52,8 +57,14 @@ jobs:
           npx convex run seed:run
 
       - name: Tag for Xcode Cloud
+        env:
+          XCODE_CLOUD_TAG_TOKEN: ${{ secrets.XCODE_CLOUD_TAG_TOKEN }}
         run: |
           set -eu
+          if [ -z "${XCODE_CLOUD_TAG_TOKEN:-}" ]; then
+            echo "XCODE_CLOUD_TAG_TOKEN secret is not set; required so tag pushes trigger Xcode Cloud." >&2
+            exit 1
+          fi
           version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION: "\(.*\)"/\1/p' ios/NudgeDeck/project.yml)
           if [ -z "$version" ]; then
             echo "MARKETING_VERSION not found in project.yml" >&2
@@ -64,5 +75,10 @@ jobs:
             tag="tf-${version}.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           fi
           git tag "$tag"
-          git push origin "$tag"
+          auth=$(printf 'x-access-token:%s' "$XCODE_CLOUD_TAG_TOKEN" | base64 | tr -d '\r\n')
+          echo "::add-mask::${auth}"
+          GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+            git push origin "$tag"
           echo "Pushed ${tag}"
