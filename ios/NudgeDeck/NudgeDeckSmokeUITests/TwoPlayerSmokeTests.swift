@@ -25,25 +25,25 @@ final class TwoPlayerSmokeTests: XCTestCase {
         let nameField = app.textFields["Your name"]
         signOutIfNeeded(nameField)
         XCTAssertTrue(nameField.waitForExistence(timeout: 20), "Sign-in screen didn't appear")
-        nameField.tap()
-        nameField.typeText("Alex\(suffix)")
-        app.buttons["Start"].tap()
+        try signInDev(app: app, as: "Alex\(suffix)")
 
         let create = app.buttons["Create invite"]
         XCTAssertTrue(create.waitForExistence(timeout: 15), "Pairing screen didn't appear")
+        XCTAssertFalse(app.buttons["notificationPrimerAllow"].exists, "Notification primer shouldn't appear before pairing")
         create.tap()
 
         let codeLabel = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[A-Z0-9]{6}$")).firstMatch
         XCTAssertTrue(codeLabel.waitForExistence(timeout: 15), "Invite code didn't appear")
+        XCTAssertFalse(app.buttons["notificationPrimerAllow"].exists, "Notification primer shouldn't appear while waiting for partner")
         let code = codeLabel.label
         snapshot("00-invite-code")
 
         try partner.signIn(name: partnerName)
         try partner.mutation("couples:join", ["inviteCode": code])
 
+        waitForMainTabsHandlingPrimer(app: app)
         let playButton = app.buttons["Nudge \(partnerName)"]
         XCTAssertTrue(playButton.waitForExistence(timeout: 20), "Deck wasn't dealt after partner joined")
-        dismissNotificationPrompt()
         snapshot("01-hand")
 
         // A sends a Nudge; B completes it with a text note; A sends it back once, then accepts.
@@ -123,11 +123,16 @@ final class TwoPlayerSmokeTests: XCTestCase {
     /// The session token lives in the Keychain, which survives reinstalls, so an earlier run may still be signed in.
     private func signOutIfNeeded(_ nameField: XCUIElement) {
         if nameField.waitForExistence(timeout: 8) { return }
+        let declinePrimer = app.buttons["notificationPrimerDecline"]
+        if declinePrimer.exists && declinePrimer.isHittable {
+            declinePrimer.tap()
+        }
         let settingsTab = app.tabBars.buttons["Settings"]
         if settingsTab.exists {
             settingsTab.tap()
             let signOut = app.buttons["openSignOut"]
-            for _ in 0..<4 where !signOut.waitForExistence(timeout: 1) || !signOut.isHittable {
+            for _ in 0..<6 {
+                if signOut.waitForExistence(timeout: 1) && signOut.isHittable { break }
                 app.swipeUp()
             }
             if signOut.exists {
@@ -149,15 +154,8 @@ final class TwoPlayerSmokeTests: XCTestCase {
         element.tap()
     }
 
-    /// The app asks for notification permission at sign-in, but the system prompt can show up much later.
-    private func dismissNotificationPrompt(timeout: TimeInterval = 3) {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.alerts.buttons["Allow"]
-        if allow.waitForExistence(timeout: timeout) { allow.tap() }
-    }
-
     private func snapshot(_ name: String) {
-        dismissNotificationPrompt(timeout: 1)
+        dismissNotificationPrompt(app: app, timeout: 1)
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -187,7 +185,7 @@ final class AccountSettingsUITests: XCTestCase {
 
         // Sign in + pair so Settings is available.
         let alex = "AlexAcct\(suffix)"
-        try signInDev(as: alex)
+        try signInDev(app: app, as: alex)
         let create = app.buttons["Create invite"]
         XCTAssertTrue(create.waitForExistence(timeout: 15), "Pairing screen didn't appear after sign-in. \(app.debugDescription)")
         create.tap()
@@ -195,11 +193,10 @@ final class AccountSettingsUITests: XCTestCase {
         XCTAssertTrue(codeLabel.waitForExistence(timeout: 15))
         try partner.signIn(name: "BlairAcct\(suffix)")
         try partner.mutation("couples:join", ["inviteCode": codeLabel.label])
-        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 20))
-        dismissNotificationPrompt()
+        waitForMainTabsHandlingPrimer(app: app)
 
         // Sign out: open sheet, cancel, then confirm.
-        openSettingsAccountSection()
+        openSettingsAccountSection(buttonIdentifier: "openSignOut")
         app.buttons["openSignOut"].tap()
         XCTAssertTrue(app.staticTexts["Sign out?"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
@@ -211,16 +208,15 @@ final class AccountSettingsUITests: XCTestCase {
         XCTAssertTrue(nameField.waitForExistence(timeout: 15), "Sign out should return to sign-in")
 
         // Sign in again, pair, delete account: cancel then confirm.
-        try signInDev(as: alex)
+        try signInDev(app: app, as: alex)
         XCTAssertTrue(create.waitForExistence(timeout: 15), "Pairing screen didn't appear after re-sign-in. \(app.debugDescription)")
         create.tap()
         XCTAssertTrue(codeLabel.waitForExistence(timeout: 15))
         try partner.signIn(name: "BlairAcct2\(suffix)")
         try partner.mutation("couples:join", ["inviteCode": codeLabel.label])
-        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 20))
-        dismissNotificationPrompt()
+        waitForMainTabsHandlingPrimer(app: app)
 
-        openSettingsAccountSection()
+        openSettingsAccountSection(buttonIdentifier: "openDeleteAccount")
         app.buttons["openDeleteAccount"].tap()
         XCTAssertTrue(app.staticTexts["Delete account?"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
@@ -236,41 +232,28 @@ final class AccountSettingsUITests: XCTestCase {
         XCTAssertTrue(couple is NSNull, "Partner should be unpaired after account delete")
     }
 
-    private func openSettingsAccountSection() {
+    private func openSettingsAccountSection(buttonIdentifier: String = "openSignOut") {
         app.tabBars.buttons["Settings"].tap()
-        let signOut = app.buttons["openSignOut"]
-        for _ in 0..<6 where !signOut.isHittable { app.swipeUp() }
-        XCTAssertTrue(signOut.waitForExistence(timeout: 5))
-    }
-
-    /// Prefer keyboard Go — the on-screen Start button is often covered by the keyboard.
-    private func signInDev(as name: String) throws {
-        let nameField = app.textFields["Your name"]
-        XCTAssertTrue(nameField.waitForExistence(timeout: 10))
-        nameField.tap()
-        nameField.typeText(name)
-        if app.keyboards.buttons["Go"].waitForExistence(timeout: 2) {
-            app.keyboards.buttons["go"].tap()
-        } else if app.keyboards.buttons["go"].waitForExistence(timeout: 1) {
-            app.keyboards.buttons["go"].tap()
-        } else {
-            app.buttons["Start"].tap()
+        let target = app.buttons[buttonIdentifier]
+        for _ in 0..<8 {
+            if target.exists && target.isHittable { break }
+            app.swipeUp()
         }
-        dismissNotificationPrompt()
-        if app.alerts.firstMatch.waitForExistence(timeout: 1) {
-            let message = app.alerts.firstMatch.label
-            app.alerts.buttons.firstMatch.tap()
-            XCTFail("Sign-in showed an alert: \(message)")
-        }
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
     }
 
     private func signOutIfNeeded(_ nameField: XCUIElement) {
         if nameField.waitForExistence(timeout: 8) { return }
+        let declinePrimer = app.buttons["notificationPrimerDecline"]
+        if declinePrimer.exists && declinePrimer.isHittable {
+            declinePrimer.tap()
+        }
         let settingsTab = app.tabBars.buttons["Settings"]
         if settingsTab.exists {
             settingsTab.tap()
             let signOut = app.buttons["openSignOut"]
-            for _ in 0..<4 where !signOut.waitForExistence(timeout: 1) || !signOut.isHittable {
+            for _ in 0..<6 {
+                if signOut.waitForExistence(timeout: 1) && signOut.isHittable { break }
                 app.swipeUp()
             }
             if signOut.exists {
@@ -285,7 +268,62 @@ final class AccountSettingsUITests: XCTestCase {
             app.buttons["Sign out"].firstMatch.tap()
         }
     }
-    private func dismissNotificationPrompt(timeout: TimeInterval = 3) {
+}
+
+private extension XCTestCase {
+    func signInDev(app: XCUIApplication, as name: String) throws {
+        let nameField = app.textFields["Your name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 10))
+        nameField.tap()
+        nameField.typeText(name)
+        // Let any keyboard presentation settle so button frames don't move mid-tap.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        let goButton = [app.keyboards.buttons["Go"], app.keyboards.buttons["go"]].first {
+            $0.exists && $0.isHittable && $0.frame.maxY <= app.frame.maxY
+        }
+        let start = app.buttons["Start"]
+        if let goButton {
+            goButton.tap()
+        } else if start.exists && start.isHittable {
+            start.tap()
+        } else {
+            nameField.typeText("\n")
+        }
+        if app.alerts.firstMatch.waitForExistence(timeout: 1) {
+            let message = app.alerts.firstMatch.label
+            app.alerts.buttons.firstMatch.tap()
+            XCTFail("Sign-in showed an alert: \(message)")
+        }
+    }
+    /// Waits for either the post-pairing notification primer cover or the Settings tab, dismissing the primer & iOS alert if shown.
+    func waitForMainTabsHandlingPrimer(app: XCUIApplication, timeout: TimeInterval = 20) {
+        let allowPrimer = app.buttons["notificationPrimerAllow"]
+        let settingsTab = app.tabBars.buttons["Settings"]
+        let deadline = Date().addingTimeInterval(timeout)
+
+        while Date() < deadline {
+            if allowPrimer.exists && allowPrimer.isHittable {
+                allowPrimer.tap()
+                dismissNotificationPrompt(app: app, timeout: 5)
+                XCTAssertTrue(settingsTab.waitForExistence(timeout: 15), "Main tabs didn't appear after notification primer")
+                return
+            }
+            if settingsTab.exists {
+                if allowPrimer.waitForExistence(timeout: 1.5), allowPrimer.isHittable {
+                    allowPrimer.tap()
+                    dismissNotificationPrompt(app: app, timeout: 5)
+                } else {
+                    dismissNotificationPrompt(app: app, timeout: 0.5)
+                }
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+
+        XCTAssertTrue(settingsTab.waitForExistence(timeout: 1), "Main tabs didn't appear after pairing")
+    }
+
+    func dismissNotificationPrompt(app: XCUIApplication, timeout: TimeInterval = 3) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.alerts.buttons["Allow"]
         if allow.waitForExistence(timeout: timeout) { allow.tap() }

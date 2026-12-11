@@ -3,7 +3,13 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requireActiveCouple, requireCouple } from "./auth";
+import {
+  ensureIdleReminderArmed,
+  recordUserActivity,
+  schedulePlayReminder,
+} from "./reminders";
 import { deliveryTime, MAX_PROOF_BYTES } from "./rules";
+import { cancelPlayReminderJob } from "./seasonJobs";
 
 type ProofInput = {
   proofType: "text" | "photo" | "audio";
@@ -93,7 +99,7 @@ async function requirePlayOnMe(
   return play;
 }
 
-async function hasUnansweredPlay(
+export async function hasUnansweredPlay(
   ctx: QueryCtx,
   coupleId: Id<"couples">,
   fromId: Id<"users">,
@@ -160,10 +166,18 @@ export async function playCard(
 
   if (delivered) {
     await notifyPlayDelivered(ctx, user.name, partnerId, card.title, stackedOn !== null, playId);
+    await schedulePlayReminder(ctx, {
+      playId,
+      couple,
+      targetUser: partner,
+      expectedState: "pending",
+      now,
+    });
   } else {
     const deliverJobId = await ctx.scheduler.runAt(deliverAt, internal.plays.deliver, { playId });
     await ctx.db.patch("plays", playId, { deliverJobId });
   }
+  await recordUserActivity(ctx, user, { now, force: true });
   return playId;
 }
 
@@ -204,9 +218,10 @@ export async function deliverPlay(ctx: MutationCtx, playId: Id<"plays">): Promis
     return;
   }
   await ctx.db.patch("plays", playId, { delivered: true, deliverJobId: undefined });
-  const [from, card] = await Promise.all([
+  const [from, card, recipient] = await Promise.all([
     ctx.db.get("users", play.fromId),
     ctx.db.get("cards", play.cardId),
+    ctx.db.get("users", play.toId),
   ]);
   await notifyPlayDelivered(
     ctx,
@@ -216,6 +231,15 @@ export async function deliverPlay(ctx: MutationCtx, playId: Id<"plays">): Promis
     play.stackedOnPlayId !== undefined,
     playId,
   );
+  if (couple.status === "active" && recipient) {
+    await schedulePlayReminder(ctx, {
+      playId,
+      couple,
+      targetUser: recipient,
+      expectedState: "pending",
+      now: Date.now(),
+    });
+  }
 }
 
 export async function counterPlay(
@@ -252,6 +276,7 @@ export async function counterPlay(
     counteredByPlayId: counterId,
     respondedAt: now,
   });
+  await cancelPlayReminderJob(ctx, target);
 
   await notify(
     ctx,
@@ -260,6 +285,8 @@ export async function counterPlay(
     "We'll pretend that didn't happen.",
     { screen: "timeline", playId: target._id },
   );
+  await recordUserActivity(ctx, user, { now, force: true });
+  await ensureIdleReminderArmed(ctx, target.fromId, couple, now);
   return counterId;
 }
 
@@ -295,6 +322,7 @@ export async function refusePlay(
     respondedAt: now,
     stolenHandId: stolen?._id,
   });
+  await cancelPlayReminderJob(ctx, play);
 
   await notify(
     ctx,
@@ -305,6 +333,8 @@ export async function refusePlay(
       : "Their Deck was empty, so there was nothing to steal.",
     { screen: stolen ? "deck" : "timeline", playId: play._id },
   );
+  await recordUserActivity(ctx, user, { now, force: true });
+  await ensureIdleReminderArmed(ctx, play.fromId, couple, now);
 }
 
 async function assertProofFileSize(
@@ -341,14 +371,28 @@ export async function completeWithProof(
     await assertProofFileSize(ctx, args.proofStorageId);
   }
 
+  const now = Date.now();
   await ctx.db.patch("plays", play._id, {
     state: "proofSubmitted",
     proofType: args.proofType,
     proofText: text,
     proofStorageId: args.proofStorageId ?? undefined,
     proofRejectedNote: undefined,
-    respondedAt: Date.now(),
+    respondedAt: now,
   });
+  await cancelPlayReminderJob(ctx, play);
+  if (couple.status === "active") {
+    const sender = await ctx.db.get("users", play.fromId);
+    if (sender) {
+      await schedulePlayReminder(ctx, {
+        playId: play._id,
+        couple,
+        targetUser: sender,
+        expectedState: "proofSubmitted",
+        now,
+      });
+    }
+  }
   await notify(
     ctx,
     play.fromId,
@@ -356,20 +400,22 @@ export async function completeWithProof(
     "A Nudge is waiting for your review.",
     { screen: "inbox", playId: play._id },
   );
+  await recordUserActivity(ctx, user, { now, force: true });
+  await ensureIdleReminderArmed(ctx, play.fromId, couple, now);
 }
 
 async function requireProofToReview(
   ctx: QueryCtx,
   user: Doc<"users">,
   playId: Id<"plays">,
-): Promise<Doc<"plays">> {
+): Promise<{ play: Doc<"plays">; couple: Doc<"couples"> }> {
   const { couple } = await requireCouple(ctx, user, { mustBeActive: false });
   const play = await ctx.db.get("plays", playId);
   if (!play || play.coupleId !== couple._id || play.fromId !== user._id) {
     throw new ConvexError("Only the person who sent this Nudge can review the proof.");
   }
   if (play.state !== "proofSubmitted") throw new ConvexError("There's no proof waiting on this Nudge.");
-  return play;
+  return { play, couple };
 }
 
 export async function acceptProof(
@@ -377,12 +423,14 @@ export async function acceptProof(
   user: Doc<"users">,
   args: { playId: Id<"plays"> },
 ): Promise<void> {
-  const play = await requireProofToReview(ctx, user, args.playId);
+  const { play } = await requireProofToReview(ctx, user, args.playId);
   await ctx.db.patch("plays", play._id, { state: "completed" });
+  await cancelPlayReminderJob(ctx, play);
   await notify(ctx, play.toId, "Nudge complete 🫡", "Nice work.", {
     screen: "timeline",
     playId: play._id,
   });
+  await recordUserActivity(ctx, user, { now: Date.now(), force: true });
 }
 
 export async function rejectProof(
@@ -390,7 +438,8 @@ export async function rejectProof(
   user: Doc<"users">,
   args: { playId: Id<"plays">; note?: string | null },
 ): Promise<void> {
-  const play = await requireProofToReview(ctx, user, args.playId);
+  const { play, couple } = await requireProofToReview(ctx, user, args.playId);
+  const now = Date.now();
   const note = args.note?.trim() || "Not quite. Try again!";
   if (play.proofStorageId) await ctx.storage.delete(play.proofStorageId);
   await ctx.db.patch("plays", play._id, {
@@ -400,8 +449,22 @@ export async function rejectProof(
     proofStorageId: undefined,
     proofRejectedNote: note.slice(0, 280),
   });
+  await cancelPlayReminderJob(ctx, play);
+  if (couple.status === "active") {
+    const recipient = await ctx.db.get("users", play.toId);
+    if (recipient) {
+      await schedulePlayReminder(ctx, {
+        playId: play._id,
+        couple,
+        targetUser: recipient,
+        expectedState: "pending",
+        now,
+      });
+    }
+  }
   await notify(ctx, play.toId, `${user.name} wants another try`, "Someone wants your attention.", {
     screen: "inbox",
     playId: play._id,
   });
+  await recordUserActivity(ctx, user, { now, force: true });
 }
