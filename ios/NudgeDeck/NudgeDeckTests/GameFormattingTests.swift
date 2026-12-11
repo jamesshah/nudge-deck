@@ -32,6 +32,30 @@ final class GameFormattingTests: XCTestCase {
         XCTAssertEqual(GameFormatting.minuteOfDay(date: date, utcOffsetMinutes: -300), 13 * 60)
     }
 
+    func testQuietHoursUseIANATimeZoneAcrossDST() {
+        let formatter = ISO8601DateFormatter()
+        let quiet = QuietHours(startMinutes: 22 * 60, endMinutes: 7 * 60)
+
+        // Summer DST in America/Los_Angeles (PDT, UTC-7) with stale winter offset (-480 / PST):
+        // 05:30 UTC is 22:30 PDT (in quiet hours), whereas stale -480 would treat it as 21:30.
+        let summerNight = formatter.date(from: "2026-07-01T05:30:00Z")!
+        XCTAssertTrue(quiet.contains(date: summerNight, timeZone: "America/Los_Angeles", utcOffsetMinutes: -480))
+        // 14:00 UTC is 07:00 PDT (quiet hours end), whereas stale -480 would treat it as 06:00.
+        let summerMorningEnd = formatter.date(from: "2026-07-01T14:00:00Z")!
+        XCTAssertFalse(quiet.contains(date: summerMorningEnd, timeZone: "America/Los_Angeles", utcOffsetMinutes: -480))
+
+        // Winter standard time in America/Los_Angeles (PST, UTC-8) with stale summer offset (-420 / PDT):
+        // 05:30 UTC is 21:30 PST (not yet quiet hours), whereas stale -420 would treat it as 22:30.
+        let winterEvening = formatter.date(from: "2026-01-11T05:30:00Z")!
+        XCTAssertFalse(quiet.contains(date: winterEvening, timeZone: "America/Los_Angeles", utcOffsetMinutes: -420))
+
+        // Invalid IANA identifier falls back to utcOffsetMinutes.
+        let fallbackDate = formatter.date(from: "2026-03-01T18:00:00Z")!
+        let indiaQuiet = QuietHours(startMinutes: 23 * 60, endMinutes: 8 * 60)
+        XCTAssertTrue(indiaQuiet.contains(date: fallbackDate, timeZone: "Not/AZone", utcOffsetMinutes: 330))
+        XCTAssertFalse(indiaQuiet.contains(date: fallbackDate, timeZone: "Not/AZone", utcOffsetMinutes: 0))
+    }
+
     func testClockTimeInPartnersZone() {
         let date = ISO8601DateFormatter().date(from: "2026-03-01T18:00:00Z")!
         let tokyo = GameFormatting.timeZone(identifier: "Asia/Tokyo", utcOffsetMinutes: 540)
@@ -84,11 +108,12 @@ final class GameFormattingTests: XCTestCase {
     }
 
     func testConvexURLResolution() {
+        XCTAssertEqual(AppConfig.fallbackConvexURL, "https://woozy-chihuahua-280.convex.cloud")
         XCTAssertEqual(AppConfig.resolveConvexURL("https://loyal-lapwing-231.convex.cloud"), "https://loyal-lapwing-231.convex.cloud")
         XCTAssertEqual(AppConfig.resolveConvexURL("http://127.0.0.1:3210"), "http://127.0.0.1:3210")
-        XCTAssertEqual(AppConfig.resolveConvexURL("$(CONVEX_URL)"), AppConfig.fallbackConvexURL)
-        XCTAssertEqual(AppConfig.resolveConvexURL("https:"), AppConfig.fallbackConvexURL)
-        XCTAssertEqual(AppConfig.resolveConvexURL(nil), AppConfig.fallbackConvexURL)
+        XCTAssertEqual(AppConfig.resolveConvexURL("$(CONVEX_URL)"), "https://woozy-chihuahua-280.convex.cloud")
+        XCTAssertEqual(AppConfig.resolveConvexURL("https:"), "https://woozy-chihuahua-280.convex.cloud")
+        XCTAssertEqual(AppConfig.resolveConvexURL(nil), "https://woozy-chihuahua-280.convex.cloud")
     }
 
     func testProofFileSizeLimit() {

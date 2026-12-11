@@ -262,6 +262,7 @@ struct CounterSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
+            .errorAlert($store.errorMessage)
         }
     }
 }
@@ -308,6 +309,9 @@ struct ProofView: View {
                     .font(.body)
                     .italic()
             }
+        }
+        .onDisappear {
+            audio.stop()
         }
     }
 }

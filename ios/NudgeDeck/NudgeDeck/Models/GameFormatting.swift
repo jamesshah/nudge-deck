@@ -17,6 +17,13 @@ struct QuietHours: Equatable {
     func contains(date: Date, utcOffsetMinutes: Double) -> Bool {
         contains(minuteOfDay: GameFormatting.minuteOfDay(date: date, utcOffsetMinutes: utcOffsetMinutes))
     }
+
+    /// Mirrors the backend's rule: evaluates local time in the player's IANA time zone (falling back to UTC offset).
+    func contains(date: Date, timeZone: String, utcOffsetMinutes: Double) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = GameFormatting.timeZone(identifier: timeZone, utcOffsetMinutes: utcOffsetMinutes)
+        return contains(minuteOfDay: GameFormatting.minutes(from: date, calendar: calendar))
+    }
 }
 
 enum GameFormatting {

@@ -38,8 +38,8 @@ export const SEED_CARDS: SeedCard[] = [
   action("voice-song", "Voice & Video", "Sing it to me", "Send a voice note of you singing the chorus of a song I pick."),
   action("voice-read", "Voice & Video", "Bedtime story", "Record yourself reading me a chapter, a poem, or a story you make up."),
   action("voice-reasons", "Voice & Video", "Three reasons", "Record a voice note with three reasons you'd rather be here with me."),
-  action("video-morning", "Voice & Video", "Good morning video", "Send a video the moment you wake up, bedhead and all."),
-  action("video-dance", "Voice & Video", "Dance break", "Send a 15-second video of you dancing to a song I choose."),
+  action("video-morning", "Voice & Video", "Good morning video", "Send me a video in our chat the moment you wake up, bedhead and all, then confirm here with a photo or note."),
+  action("video-dance", "Voice & Video", "Dance break", "Send me a 15-second video in our chat of you dancing to a song I choose, then confirm here with a photo or note."),
   action("voice-accent", "Voice & Video", "Say it in an accent", "Send a voice note telling me you miss me in your best accent."),
 
   // Photos
@@ -93,10 +93,10 @@ export const SEED_CARDS: SeedCard[] = [
   action("play-yes", "Playful", "Yes hour", "For the next hour you say yes to every (reasonable) request I send."),
 
   // Counters
-  counter("counter-shut-down", "Shut it down", "Knock a card played on you out of the game. It's gone for good."),
-  counter("counter-not-today", "Not today", "Knock a card played on you out of the game, no questions asked."),
-  counter("counter-bad-signal", "Bad signal", "Blame the Wi-Fi. The card played on you is knocked out of the game."),
-  counter("counter-time-zone", "Wrong time zone", "It's the middle of the night somewhere. The card played on you is out."),
-  counter("counter-veto", "Veto", "Use your veto. The card played on you is out of the game."),
-  counter("counter-rain-check", "Rain check, forever", "Politely decline. The card played on you is out of the game."),
+  counter("counter-shut-down", "Shut it down", "Knock a Nudge sent to you out of the game. It's gone for good."),
+  counter("counter-not-today", "Not today", "Knock a Nudge sent to you out of the game, no questions asked."),
+  counter("counter-bad-signal", "Bad signal", "Blame the Wi-Fi. The Nudge sent to you is knocked out of the game."),
+  counter("counter-time-zone", "Wrong time zone", "It's the middle of the night somewhere. The Nudge sent to you is out."),
+  counter("counter-veto", "Veto", "Use your veto. The Nudge sent to you is out of the game."),
+  counter("counter-rain-check", "Rain check, forever", "Politely decline. The Nudge sent to you is out of the game."),
 ];

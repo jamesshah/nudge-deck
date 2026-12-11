@@ -19,10 +19,25 @@ struct CompleteProofSheet: View {
         _proofType = State(initialValue: initialProofType)
     }
 
+    private static let maxNoteLength = 1000
+
     private var trimmedNote: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isNoteTooLong: Bool { trimmedNote.count > Self.maxNoteLength }
+
+    private var activeErrorMessage: Binding<String?> {
+        Binding(
+            get: { recorder.errorMessage ?? store.errorMessage },
+            set: { newValue in
+                if newValue == nil {
+                    recorder.errorMessage = nil
+                    store.errorMessage = nil
+                }
+            }
+        )
+    }
 
     private var canSubmit: Bool {
-        guard !store.isWorking else { return false }
+        guard !store.isWorking, !isNoteTooLong else { return false }
         switch proofType {
         case .text: return !trimmedNote.isEmpty
         case .photo: return photoData != nil
@@ -58,9 +73,18 @@ struct CompleteProofSheet: View {
                 case .text: EmptyView()
                 }
 
-                Section(proofType == .text ? "Your note" : "Add a caption (optional)") {
+                Section {
                     TextField(proofType == .text ? "Tell them how it went" : "Caption", text: $note, axis: .vertical)
                         .lineLimit(2...6)
+                } header: {
+                    Text(proofType == .text ? "Your note" : "Add a caption (optional)")
+                } footer: {
+                    if isNoteTooLong {
+                        Text("Keep your note under \(Self.maxNoteLength) characters (\(trimmedNote.count)/\(Self.maxNoteLength)).")
+                            .foregroundStyle(Theme.destructive)
+                    } else if trimmedNote.count >= Self.maxNoteLength - 100 {
+                        Text("\(trimmedNote.count)/\(Self.maxNoteLength) characters")
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -86,7 +110,10 @@ struct CompleteProofSheet: View {
             .onChange(of: photoItem) { _, item in
                 Task { await loadPhoto(item) }
             }
-            .errorAlert($recorder.errorMessage)
+            .errorAlert(activeErrorMessage)
+        }
+        .onDisappear {
+            recorder.discard()
         }
     }
 

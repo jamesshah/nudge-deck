@@ -60,9 +60,8 @@ final class VoiceRecorder: NSObject, ObservableObject {
         self.recorder = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
 
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
-           let size = attrs[.size] as? NSNumber,
-           size.intValue > GameFormatting.maxProofBytes {
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+           size > GameFormatting.maxProofBytes {
             try? FileManager.default.removeItem(at: url)
             recordingURL = nil
             elapsed = 0
@@ -95,24 +94,81 @@ final class AudioProofPlayer: ObservableObject {
     @Published private(set) var isPlaying = false
     private var player: AVPlayer?
     private var endObserver: NSObjectProtocol?
+    private var failObserver: NSObjectProtocol?
+    private var statusObservation: NSKeyValueObservation?
+    private var sessionActive = false
 
     func toggle(url: URL) {
         if isPlaying {
-            player?.pause()
-            isPlaying = false
+            stop()
             return
         }
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        stop()
+
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback)
+            try session.setActive(true)
+            sessionActive = true
+        } catch {
+            sessionActive = false
+        }
+
         let item = AVPlayerItem(url: url)
         let player = AVPlayer(playerItem: item)
-        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.isPlaying = false }
+            Task { @MainActor in self?.stop() }
         }
+        failObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.stop() }
+        }
+        statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] observedItem, _ in
+            if observedItem.status == .failed {
+                Task { @MainActor in self?.stop() }
+            }
+        }
+
         self.player = player
-        player.play()
         isPlaying = true
+        player.play()
+    }
+
+    func stop() {
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+        if let failObserver {
+            NotificationCenter.default.removeObserver(failObserver)
+            self.failObserver = nil
+        }
+        statusObservation?.invalidate()
+        statusObservation = nil
+        if isPlaying {
+            isPlaying = false
+        }
+        if sessionActive {
+            sessionActive = false
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    deinit {
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
+        statusObservation?.invalidate()
+        if sessionActive {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 }
