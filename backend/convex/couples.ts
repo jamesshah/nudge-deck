@@ -60,11 +60,11 @@ async function armSeasonReminders(
 async function uniqueInviteCode(ctx: QueryCtx): Promise<string> {
   for (let attempt = 0; attempt < 10; attempt++) {
     const code = makeInviteCode();
-    const clash = await ctx.db
+    const matches = await ctx.db
       .query("couples")
       .withIndex("by_inviteCode", (q) => q.eq("inviteCode", code))
-      .first();
-    if (!clash || clash.deletedAt !== undefined) return code;
+      .collect();
+    if (matches.every((c) => c.deletedAt !== undefined)) return code;
   }
   throw new ConvexError("Couldn't generate an invite code. Please try again.");
 }
@@ -111,11 +111,12 @@ export const join = userMutation({
   returns: v.null(),
   handler: async (ctx, { inviteCode }) => {
     if (ctx.user.coupleId) throw new ConvexError("You're already in a couple.");
-    const couple = await ctx.db
+    const matches = await ctx.db
       .query("couples")
       .withIndex("by_inviteCode", (q) => q.eq("inviteCode", normalizeInviteCode(inviteCode)))
-      .first();
-    if (!couple || couple.status !== "waiting" || couple.deletedAt !== undefined) {
+      .collect();
+    const couple = matches.find((c) => c.deletedAt === undefined && c.status === "waiting");
+    if (!couple) {
       throw new ConvexError("That invite code doesn't match an open invite.");
     }
     if (couple.playerA === ctx.user._id) throw new ConvexError("You can't join your own invite.");

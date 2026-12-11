@@ -104,7 +104,11 @@ struct TimeZonesBar: View {
 
     private func clock(label: String, player: Player, now: Date) -> some View {
         let zone = GameFormatting.timeZone(identifier: player.timeZone, utcOffsetMinutes: player.utcOffsetMinutes)
-        let quiet = player.quietHours?.contains(date: now, utcOffsetMinutes: player.utcOffsetMinutes) ?? false
+        let quiet = player.quietHours?.contains(
+            date: now,
+            timeZone: player.timeZone,
+            utcOffsetMinutes: player.utcOffsetMinutes
+        ) ?? false
         return VStack(spacing: 2) {
             Text(label)
                 .font(.caption)

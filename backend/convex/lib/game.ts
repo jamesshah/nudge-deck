@@ -227,7 +227,7 @@ export async function deliverPlay(ctx: MutationCtx, playId: Id<"plays">): Promis
     ctx,
     from?.name ?? "Your partner",
     play.toId,
-    card?.title ?? "A new card",
+    card?.title ?? "A new Nudge",
     play.stackedOnPlayId !== undefined,
     playId,
   );

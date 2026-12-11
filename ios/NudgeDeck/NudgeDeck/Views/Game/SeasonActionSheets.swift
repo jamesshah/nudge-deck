@@ -60,6 +60,7 @@ struct StartNewSeasonSheet: View {
                         .disabled(store.isWorking)
                 }
             }
+            .errorAlert($store.errorMessage)
         }
     }
 }
@@ -115,6 +116,7 @@ struct UnpairSheet: View {
                         .disabled(store.isWorking)
                 }
             }
+            .errorAlert($store.errorMessage)
         }
     }
 }

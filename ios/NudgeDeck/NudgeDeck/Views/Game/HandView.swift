@@ -292,7 +292,7 @@ struct PlayCardSheet: View {
 
                     if let partner = store.partner,
                        let quiet = partner.quietHours,
-                       quiet.contains(date: Date(), utcOffsetMinutes: partner.utcOffsetMinutes) {
+                       quiet.contains(date: Date(), timeZone: partner.timeZone, utcOffsetMinutes: partner.utcOffsetMinutes) {
                         Label(
                             "\(partner.name) is in quiet hours. This Nudge arrives at \(GameFormatting.timeOfDay(minutes: quiet.endMinutes)) their time.",
                             systemImage: "moon.zzz.fill"
@@ -337,6 +337,7 @@ struct PlayCardSheet: View {
                     .disabled(store.isWorking || waitingOnPartner)
                 }
             }
+            .errorAlert($store.errorMessage)
         }
     }
 }
@@ -347,7 +348,11 @@ struct CustomCardSheet: View {
     @State private var title = ""
     @State private var bodyText = ""
 
+    private static let maxBodyLength = 280
+
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedBody: String { bodyText.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isBodyTooLong: Bool { trimmedBody.count > Self.maxBodyLength }
 
     var body: some View {
         NavigationStack {
@@ -357,7 +362,15 @@ struct CustomCardSheet: View {
                     TextField("What should they do?", text: $bodyText, axis: .vertical)
                         .lineLimit(3...6)
                 } footer: {
-                    Text("\(Int(store.hand.customCardsLeftToWrite)) custom Nudges left to write this season.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        if isBodyTooLong {
+                            Text("Keep the Nudge under \(Self.maxBodyLength) characters (\(trimmedBody.count)/\(Self.maxBodyLength)).")
+                                .foregroundStyle(Theme.destructive)
+                        } else if trimmedBody.count >= Self.maxBodyLength - 40 {
+                            Text("\(trimmedBody.count)/\(Self.maxBodyLength) characters")
+                        }
+                        Text("\(Int(store.hand.customCardsLeftToWrite)) custom Nudges left to write this season.")
+                    }
                 }
                 Section("Preview") {
                     CardFace(
@@ -382,12 +395,13 @@ struct CustomCardSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
                         Task {
-                            if await store.createCustomCard(title: trimmedTitle, body: bodyText) { dismiss() }
+                            if await store.createCustomCard(title: trimmedTitle, body: trimmedBody) { dismiss() }
                         }
                     }
-                    .disabled(trimmedTitle.count < 3 || trimmedTitle.count > 60 || store.isWorking)
+                    .disabled(trimmedTitle.count < 3 || trimmedTitle.count > 60 || isBodyTooLong || store.isWorking)
                 }
             }
+            .errorAlert($store.errorMessage)
         }
     }
 }
