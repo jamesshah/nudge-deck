@@ -33,8 +33,7 @@ final class PushRegistration {
     func sessionDidStart(token: String) {
         sessionToken = token
         Task {
-            await NotificationService.shared.requestAuthorization()
-            await registerIfReady()
+            await NotificationService.shared.refreshAuthorizationStatus()
         }
     }
 
@@ -49,7 +48,7 @@ final class PushRegistration {
         NotificationRouter.shared.consume()
     }
 
-    private func registerIfReady() async {
+    func registerIfReady() async {
         guard let deviceToken, let sessionToken else { return }
         do {
             let configured: Bool = try await Backend.client.mutation(

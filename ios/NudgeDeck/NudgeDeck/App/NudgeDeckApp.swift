@@ -60,7 +60,12 @@ struct SignedInView: View {
         .errorAlert($store.errorMessage)
         .task { await store.syncDeviceTime() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await store.syncDeviceTime() } }
+            if phase == .active {
+                Task {
+                    await store.syncDeviceTime()
+                    await NotificationService.shared.refreshAuthorizationStatus()
+                }
+            }
         }
     }
 }

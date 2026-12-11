@@ -13,6 +13,7 @@ export const playerView = v.object({
   utcOffsetMinutes: v.number(),
   quietStartMinutes: v.optional(v.number()),
   quietEndMinutes: v.optional(v.number()),
+  remindersEnabled: v.optional(v.boolean()),
 });
 
 export const handCardView = v.object({

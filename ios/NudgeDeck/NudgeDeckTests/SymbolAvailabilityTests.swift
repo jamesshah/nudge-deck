@@ -5,7 +5,7 @@ import XCTest
 /// A misspelled or unavailable SF Symbol renders as nothing, so check every name the app uses.
 final class SymbolAvailabilityTests: XCTestCase {
     private let appSymbols = [
-        "arrow.uturn.backward", "arrow.uturn.backward.circle.fill", "camera.fill", "checkmark", "checkmark.circle.fill",
+        "arrow.uturn.backward", "arrow.uturn.backward.circle.fill", "bell.badge.fill", "camera.fill", "checkmark", "checkmark.circle.fill",
         "checkmark.seal.fill", "clock", "clock.fill", "face.smiling.inverse", "gearshape.fill", "hammer.fill",
         "hand.raised.fill", "heart.fill", "hourglass", "moon.zzz.fill", "paperplane.fill", "pencil.and.scribble",
         "person.2.fill", "photo.badge.exclamationmark", "photo.on.rectangle", "rectangle.stack.badge.minus",

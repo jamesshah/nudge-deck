@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { requireCouple, userMutation, userQuery } from "./lib/auth";
+import { recordUserActivity } from "./lib/reminders";
 import { MAX_CUSTOM_CARDS_PER_PLAYER } from "./lib/rules";
 import { handCardView } from "./lib/validators";
 
@@ -104,12 +105,16 @@ export const createCustom = userMutation({
       coupleId: couple._id,
       createdBy: ctx.user._id,
     });
+    const now = Date.now();
     await ctx.db.insert("hands", {
       coupleId: couple._id,
       ownerId: ctx.user._id,
       cardId,
-      acquiredAt: Date.now(),
+      acquiredAt: now,
     });
+    if (couple.status === "active") {
+      await recordUserActivity(ctx, ctx.user, { now });
+    }
     return null;
   },
 });

@@ -2,8 +2,9 @@ import { ConvexError, v } from "convex/values";
 import { query } from "./_generated/server";
 import { userFromSession, userMutation } from "./lib/auth";
 import { notify } from "./lib/game";
+import { recordUserActivity } from "./lib/reminders";
 import { MINUTES_PER_DAY } from "./lib/rules";
-import { cancelCoupleSeasonJobs } from "./lib/seasonJobs";
+import { cancelCoupleSeasonJobs, cancelUserIdleReminder } from "./lib/seasonJobs";
 import { nullable } from "./lib/validators";
 
 /** Returns null for an unknown or expired session so the app can drop a stale token. */
@@ -20,6 +21,7 @@ export const me = query({
       quietEndMinutes: v.optional(v.number()),
       coupleId: v.optional(v.id("couples")),
       isDevAccount: v.boolean(),
+      remindersEnabled: v.boolean(),
     }),
   ),
   handler: async (ctx, { sessionToken }) => {
@@ -34,6 +36,7 @@ export const me = query({
       quietEndMinutes: user.quietEndMinutes,
       coupleId: user.coupleId,
       isDevAccount: user.isDevAccount ?? false,
+      remindersEnabled: user.remindersEnabled ?? true,
     };
   },
 });
@@ -51,6 +54,27 @@ export const updateProfile = userMutation({
       utcOffsetMinutes: args.utcOffsetMinutes,
       ...(name ? { name } : {}),
     });
+    const freshUser = await ctx.db.get("users", ctx.user._id);
+    if (freshUser) {
+      await recordUserActivity(ctx, freshUser, { now: Date.now() });
+    }
+    return null;
+  },
+});
+
+export const setRemindersEnabled = userMutation({
+  args: { enabled: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { enabled }) => {
+    await ctx.db.patch("users", ctx.user._id, { remindersEnabled: enabled });
+    if (!enabled) {
+      await cancelUserIdleReminder(ctx, ctx.user._id);
+    } else {
+      const freshUser = await ctx.db.get("users", ctx.user._id);
+      if (freshUser) {
+        await recordUserActivity(ctx, freshUser, { now: Date.now(), force: true });
+      }
+    }
     return null;
   },
 });
@@ -144,6 +168,7 @@ export const deleteAccount = userMutation({
       .collect();
     for (const device of devices) await ctx.db.delete("devices", device._id);
 
+    await cancelUserIdleReminder(ctx, userId);
     await ctx.db.delete("users", userId);
     return null;
   },

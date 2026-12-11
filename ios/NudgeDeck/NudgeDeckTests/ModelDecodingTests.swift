@@ -48,6 +48,18 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(couple.status, .waiting)
         XCTAssertNil(couple.partner)
         XCTAssertNil(couple.me.quietHours)
+        XCTAssertTrue(couple.me.areRemindersEnabled)
+    }
+
+    func testDecodesExplicitRemindersEnabledFlag() throws {
+        let json = """
+        {
+          "_id": "u1", "name": "Alice", "timeZone": "Europe/London", "utcOffsetMinutes": 0,
+          "isDevAccount": false, "remindersEnabled": false
+        }
+        """
+        let me = try decode(Me.self, json)
+        XCTAssertFalse(me.areRemindersEnabled)
     }
 
     func testDecodesNullCurrentCouple() throws {

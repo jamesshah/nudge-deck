@@ -28,6 +28,11 @@ export default defineSchema({
     quietStartMinutes: v.optional(v.number()),
     quietEndMinutes: v.optional(v.number()),
     coupleId: v.optional(v.id("couples")),
+    remindersEnabled: v.optional(v.boolean()),
+    lastActiveAt: v.optional(v.number()),
+    lastReminderSentAt: v.optional(v.number()),
+    idleReminderJobId: v.optional(v.id("_scheduled_functions")),
+    idleReminderTier: v.optional(v.number()),
   }).index("by_appleSub", ["appleSub"]),
 
   sessions: defineTable({
@@ -51,6 +56,8 @@ export default defineSchema({
     endsAt: v.optional(v.number()),
     deletedAt: v.optional(v.number()),
     endSeasonJobId: v.optional(v.id("_scheduled_functions")),
+    endingSoonJobId: v.optional(v.id("_scheduled_functions")),
+    newSeasonReminderJobId: v.optional(v.id("_scheduled_functions")),
   }).index("by_inviteCode", ["inviteCode"]),
 
   cards: defineTable({
@@ -89,6 +96,7 @@ export default defineSchema({
     delivered: v.boolean(),
     deliverAt: v.number(),
     deliverJobId: v.optional(v.id("_scheduled_functions")),
+    reminderJobId: v.optional(v.id("_scheduled_functions")),
     playedAt: v.number(),
     respondedAt: v.optional(v.number()),
     proofType: v.optional(proofType),

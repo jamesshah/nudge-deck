@@ -1,9 +1,26 @@
 export const MINUTES_PER_DAY = 24 * 60;
 const MS_PER_MINUTE = 60_000;
+export const HOUR_MS = 60 * 60 * 1000;
+export const DAY_MS = 24 * HOUR_MS;
 
 export const MAX_CUSTOM_CARDS_PER_PLAYER = 5;
 export const MAX_PROOF_BYTES = 3 * 1024 * 1024;
 export const TIMEFRAME_OPTIONS_DAYS = [7, 30, 90, 180] as const;
+
+export const DEFAULT_REMINDER_QUIET_START = 21 * 60;
+export const DEFAULT_REMINDER_QUIET_END = 9 * 60;
+export const PLAY_REMINDER_DELAY_MS = 24 * HOUR_MS;
+export const FIRST_NUDGE_DELAY_MS = 24 * HOUR_MS;
+export const IDLE_TIER_1_DELAY_MS = 3 * DAY_MS;
+export const IDLE_TIER_2_STEP_MS = 4 * DAY_MS;
+export const NEW_SEASON_REMINDER_DELAY_MS = 3 * DAY_MS;
+export const REMINDER_COOLDOWN_MS = 24 * HOUR_MS;
+export const IDLE_RESCHEDULE_DEBOUNCE_MS = 6 * HOUR_MS;
+export const ENDING_SOON_MIN_REMAINING_MS = 2 * HOUR_MS;
+
+export function endingSoonLeadMs(timeframeDays: number): number {
+  return timeframeDays <= 7 ? DAY_MS : 2 * DAY_MS;
+}
 
 export type QuietHours = {
   timeZone?: string;
@@ -50,6 +67,23 @@ export function deliveryTime(nowMs: number, q: QuietHours): number {
   const minutesUntilEnd = (end - m + MINUTES_PER_DAY) % MINUTES_PER_DAY;
   const startOfMinute = Math.floor(nowMs / MS_PER_MINUTE) * MS_PER_MINUTE;
   return startOfMinute + minutesUntilEnd * MS_PER_MINUTE;
+}
+
+/**
+ * When a retention reminder targeted for `targetMs` should fire: uses the
+ * player's custom quiet hours if configured, or a default 21:00-09:00 window.
+ */
+export function nextReminderTime(targetMs: number, q: QuietHours): number {
+  const hasCustomQuietHours =
+    q.quietStartMinutes !== undefined &&
+    q.quietEndMinutes !== undefined &&
+    q.quietStartMinutes !== q.quietEndMinutes;
+  if (hasCustomQuietHours) return deliveryTime(targetMs, q);
+  return deliveryTime(targetMs, {
+    ...q,
+    quietStartMinutes: DEFAULT_REMINDER_QUIET_START,
+    quietEndMinutes: DEFAULT_REMINDER_QUIET_END,
+  });
 }
 
 export function shuffle<T>(items: readonly T[], random: () => number = Math.random): T[] {

@@ -72,6 +72,15 @@ final class PreviewRenderingTests: XCTestCase {
             ("Recap · dark", AnyView(RecapView().previewEnvironment(.previewEnded()).preferredColorScheme(.dark))),
             ("Settings", AnyView(SettingsView().previewEnvironment(paired()))),
             ("Settings · dark", AnyView(SettingsView().previewEnvironment(paired()).preferredColorScheme(.dark))),
+            ("Primer · season started", AnyView(NotificationPrimerView(
+                milestone: .seasonStarted, partnerName: "Theo", authorizationStatus: .notDetermined, onEnable: {}, onDecline: {}))),
+            ("Primer · season started · dark", AnyView(NotificationPrimerView(
+                milestone: .seasonStarted, partnerName: "Theo", authorizationStatus: .notDetermined, onEnable: {}, onDecline: {})
+                .preferredColorScheme(.dark))),
+            ("Primer · first nudge completed", AnyView(NotificationPrimerView(
+                milestone: .firstNudgeCompleted, partnerName: "Theo", authorizationStatus: .notDetermined, onEnable: {}, onDecline: {}))),
+            ("Primer · denied / Settings", AnyView(NotificationPrimerView(
+                milestone: .firstNudgeCompleted, partnerName: "Theo", authorizationStatus: .denied, onEnable: {}, onDecline: {}))),
         ]
     }
 
@@ -107,6 +116,10 @@ final class PreviewRenderingTests: XCTestCase {
             ("Hand · grayscale", AnyView(HandView().previewEnvironment().grayscale(1)), Self.pro),
             ("Inbox · SE", AnyView(InboxView().previewEnvironment()), Self.se),
             ("Timeline · Pro Max · dark", AnyView(TimelineScreen().previewEnvironment().preferredColorScheme(.dark)), Self.proMax),
+            ("Primer · SE", AnyView(NotificationPrimerView(
+                milestone: .seasonStarted, partnerName: "Theo", authorizationStatus: .notDetermined, onEnable: {}, onDecline: {})), Self.se),
+            ("Primer · Pro Max", AnyView(NotificationPrimerView(
+                milestone: .seasonStarted, partnerName: "Theo", authorizationStatus: .notDetermined, onEnable: {}, onDecline: {})), Self.proMax),
         ]
     }
 

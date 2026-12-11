@@ -1,10 +1,15 @@
 import SwiftUI
+import UserNotifications
 
 struct SettingsView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var store: GameStore
+    @ObservedObject private var notifications = NotificationService.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     @State private var name = ""
+    @State private var remindersEnabled = true
     @State private var quietEnabled = false
     @State private var quietStart = GameFormatting.date(fromMinutes: 22 * 60)
     @State private var quietEnd = GameFormatting.date(fromMinutes: 7 * 60)
@@ -53,6 +58,30 @@ struct SettingsView: View {
                     if let me {
                         LabeledContent("Time zone", value: me.timeZone)
                     }
+                }
+
+                Section {
+                    notificationsStatusRow
+                    Toggle(
+                        "Reminders",
+                        isOn: Binding(
+                            get: { remindersEnabled },
+                            set: { newValue in
+                                let previous = remindersEnabled
+                                remindersEnabled = newValue
+                                Task {
+                                    if !(await store.setRemindersEnabled(newValue)) {
+                                        remindersEnabled = previous
+                                    }
+                                }
+                            }
+                        )
+                    )
+                    .disabled(store.isWorking || me == nil)
+                } header: {
+                    Text("Notifications")
+                } footer: {
+                    Text("Gentle reminders when a Nudge or proof is waiting, your Deck has been quiet, or your season is wrapping up. Respects your quiet hours.")
                 }
 
                 Section {
@@ -152,12 +181,59 @@ struct SettingsView: View {
                     .environmentObject(store)
             }
             .onAppear(perform: loadFromProfile)
+            .task {
+                if !store.isPreview {
+                    await notifications.refreshAuthorizationStatus()
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active && !store.isPreview {
+                    Task { await notifications.refreshAuthorizationStatus() }
+                }
+            }
+            .onChange(of: me?.remindersEnabled) { _, newValue in
+                if let newValue { remindersEnabled = newValue }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var notificationsStatusRow: some View {
+        switch notifications.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            LabeledContent("Push notifications", value: "On")
+        case .notDetermined:
+            Button("Turn on notifications") {
+                Task { _ = await notifications.requestAuthorization() }
+            }
+        case .denied:
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Push notifications")
+                    Text("Turned off in iOS Settings")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        openURL(url)
+                    }
+                }
+            }
+        @unknown default:
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            }
         }
     }
 
     private func loadFromProfile() {
         guard !loaded, let me else { return }
         name = me.name
+        remindersEnabled = me.areRemindersEnabled
         savedQuietHours = me.quietHours
         if let quiet = me.quietHours {
             quietEnabled = true

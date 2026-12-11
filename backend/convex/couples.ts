@@ -4,11 +4,25 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { userMutation, userQuery } from "./lib/auth";
 import { notify } from "./lib/game";
-import { dealDeck, makeInviteCode, normalizeInviteCode, TIMEFRAME_OPTIONS_DAYS } from "./lib/rules";
-import { cancelCoupleSeasonJobs, cancelJob } from "./lib/seasonJobs";
+import {
+  scheduleEndingSoonReminder,
+  scheduleIdleReminderForTier,
+  scheduleNewSeasonReminder,
+} from "./lib/reminders";
+import {
+  DAY_MS,
+  dealDeck,
+  makeInviteCode,
+  normalizeInviteCode,
+  TIMEFRAME_OPTIONS_DAYS,
+} from "./lib/rules";
+import {
+  cancelCoupleSeasonJobs,
+  cancelJob,
+  cancelPendingPlayReminders,
+  cancelUserIdleReminder,
+} from "./lib/seasonJobs";
 import { playerView, recapPlayer } from "./lib/validators";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function toPlayerView(u: Doc<"users">) {
   return {
@@ -18,7 +32,29 @@ function toPlayerView(u: Doc<"users">) {
     utcOffsetMinutes: u.utcOffsetMinutes,
     quietStartMinutes: u.quietStartMinutes,
     quietEndMinutes: u.quietEndMinutes,
+    remindersEnabled: u.remindersEnabled ?? true,
   };
+}
+
+async function armSeasonReminders(
+  ctx: MutationCtx,
+  coupleId: Id<"couples">,
+  timeframeDays: number,
+  endsAt: number,
+  now: number,
+): Promise<void> {
+  await scheduleEndingSoonReminder(ctx, coupleId, timeframeDays, endsAt, now);
+  const couple = await ctx.db.get("couples", coupleId);
+  if (!couple) return;
+  for (const userId of [couple.playerA, couple.playerB]) {
+    if (!userId) continue;
+    const player = await ctx.db.get("users", userId);
+    if (!player) continue;
+    await ctx.db.patch("users", userId, { lastActiveAt: now });
+    if (player.remindersEnabled !== false) {
+      await scheduleIdleReminderForTier(ctx, { ...player, lastActiveAt: now }, couple, 0, now);
+    }
+  }
 }
 
 async function uniqueInviteCode(ctx: QueryCtx): Promise<string> {
@@ -98,6 +134,7 @@ export const join = userMutation({
       coupleId: couple._id,
     });
     await ctx.db.patch("couples", couple._id, { endSeasonJobId });
+    await armSeasonReminders(ctx, couple._id, couple.timeframeDays, endsAt, now);
     await notify(
       ctx,
       couple.playerA,
@@ -141,7 +178,16 @@ export const endSeason = internalMutation({
   handler: async (ctx, { coupleId }) => {
     const couple = await ctx.db.get("couples", coupleId);
     if (!couple || couple.status !== "active") return null;
-    await ctx.db.patch("couples", coupleId, { status: "ended", endSeasonJobId: undefined });
+    await cancelJob(ctx, couple.endingSoonJobId);
+    await ctx.db.patch("couples", coupleId, {
+      status: "ended",
+      endSeasonJobId: undefined,
+      endingSoonJobId: undefined,
+    });
+    await cancelPendingPlayReminders(ctx, coupleId);
+    for (const userId of [couple.playerA, couple.playerB]) {
+      if (userId) await cancelUserIdleReminder(ctx, userId);
+    }
     // Cancel quiet-hours delivers scheduled after the season ended. Same-tick delivers
     // (deliverAt <= endsAt) are left alone; deliverPlay allows those.
     if (couple.endsAt !== undefined) {
@@ -155,6 +201,7 @@ export const endSeason = internalMutation({
         await ctx.db.patch("plays", play._id, { deliverJobId: undefined });
       }
     }
+    await scheduleNewSeasonReminder(ctx, coupleId, Date.now());
     for (const userId of [couple.playerA, couple.playerB]) {
       if (!userId) continue;
       await notify(ctx, userId, "That's a wrap!", "Open Nudge Deck for your season recap.", {
@@ -262,6 +309,7 @@ export const startNewSeason = userMutation({
       coupleId: newCoupleId,
     });
     await ctx.db.patch("couples", newCoupleId, { endSeasonJobId });
+    await armSeasonReminders(ctx, newCoupleId, timeframeDays, endsAt, now);
 
     const partnerId = old.playerA === ctx.user._id ? old.playerB : old.playerA;
     await notify(

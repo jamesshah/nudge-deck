@@ -11,6 +11,7 @@ final class GameStore: ObservableObject {
     @Published private(set) var hand: Hand = .empty
     @Published private(set) var inbox: Inbox = .empty
     @Published private(set) var timeline: [Play] = []
+    @Published private(set) var timelineLoaded = false
     @Published private(set) var recap: Recap?
     @Published var errorMessage: String?
     @Published private(set) var isWorking = false
@@ -19,6 +20,9 @@ final class GameStore: ObservableObject {
     /// Nil only for previews, which must never open a connection.
     private let client: ConvexClient?
     private var subscriptions = Set<AnyCancellable>()
+
+    var isPreview: Bool { client == nil }
+    var hasCompletedActionNudge: Bool { timeline.contains { $0.kind == .action && $0.state == .completed } }
 
     init(token: String, client: ConvexClient = Backend.client) {
         self.token = token
@@ -43,6 +47,7 @@ final class GameStore: ObservableObject {
         self.hand = hand
         self.inbox = inbox
         self.timeline = timeline
+        self.timelineLoaded = true
         self.recap = recap
         self.isWorking = isWorking
     }
@@ -64,7 +69,10 @@ final class GameStore: ObservableObject {
             self?.inbox = value
             NotificationService.shared.inboxDidUpdate(value)
         }
-        watch("plays:timeline", as: [Play].self) { [weak self] in self?.timeline = $0 }
+        watch("plays:timeline", as: [Play].self) { [weak self] value in
+            self?.timeline = value
+            self?.timelineLoaded = true
+        }
         watch("couples:recap", as: Recap?.self) { [weak self] in self?.recap = $0 }
     }
 
@@ -235,6 +243,15 @@ final class GameStore: ObservableObject {
         }
         let updated = await run("users:setQuietHours", args)
         if updated { PostHogSDK.shared.capture("quiet_hours_updated", properties: ["is_enabled": startMinutes != nil]) }
+        return updated
+    }
+
+    @discardableResult
+    func setRemindersEnabled(_ enabled: Bool) async -> Bool {
+        let updated = await run("users:setRemindersEnabled", ["enabled": enabled])
+        if updated {
+            PostHogSDK.shared.capture("reminders_setting_updated", properties: ["is_enabled": enabled])
+        }
         return updated
     }
 

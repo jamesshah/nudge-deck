@@ -38,10 +38,36 @@ struct Me: Decodable, Equatable {
     let quietEndMinutes: Double?
     let coupleId: String?
     let isDevAccount: Bool
+    let remindersEnabled: Bool?
+
+    var areRemindersEnabled: Bool { remindersEnabled ?? true }
 
     enum CodingKeys: String, CodingKey {
         case id = "_id"
         case name, timeZone, utcOffsetMinutes, quietStartMinutes, quietEndMinutes, coupleId, isDevAccount
+        case remindersEnabled
+    }
+
+    init(
+        id: String,
+        name: String,
+        timeZone: String,
+        utcOffsetMinutes: Double,
+        quietStartMinutes: Double?,
+        quietEndMinutes: Double?,
+        coupleId: String?,
+        isDevAccount: Bool,
+        remindersEnabled: Bool? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.timeZone = timeZone
+        self.utcOffsetMinutes = utcOffsetMinutes
+        self.quietStartMinutes = quietStartMinutes
+        self.quietEndMinutes = quietEndMinutes
+        self.coupleId = coupleId
+        self.isDevAccount = isDevAccount
+        self.remindersEnabled = remindersEnabled
     }
 }
 
@@ -52,10 +78,31 @@ struct Player: Decodable, Equatable, Identifiable {
     let utcOffsetMinutes: Double
     let quietStartMinutes: Double?
     let quietEndMinutes: Double?
+    let remindersEnabled: Bool?
+
+    var areRemindersEnabled: Bool { remindersEnabled ?? true }
 
     enum CodingKeys: String, CodingKey {
         case id = "_id"
-        case name, timeZone, utcOffsetMinutes, quietStartMinutes, quietEndMinutes
+        case name, timeZone, utcOffsetMinutes, quietStartMinutes, quietEndMinutes, remindersEnabled
+    }
+
+    init(
+        id: String,
+        name: String,
+        timeZone: String,
+        utcOffsetMinutes: Double,
+        quietStartMinutes: Double?,
+        quietEndMinutes: Double?,
+        remindersEnabled: Bool? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.timeZone = timeZone
+        self.utcOffsetMinutes = utcOffsetMinutes
+        self.quietStartMinutes = quietStartMinutes
+        self.quietEndMinutes = quietEndMinutes
+        self.remindersEnabled = remindersEnabled
     }
 
     var quietHours: QuietHours? {

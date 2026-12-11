@@ -1,24 +1,111 @@
+import Combine
 import Foundation
 import UIKit
 import UserNotifications
 
+enum NotificationPrimerMilestone: String, Equatable, Identifiable {
+    case seasonStarted
+    case firstNudgeCompleted
+
+    var id: String { rawValue }
+}
+
+/// Pure rules deciding whether and which notification primer milestone should appear.
+enum NotificationPrimerPolicy {
+    static func milestoneKey(coupleId: String, milestone: NotificationPrimerMilestone) -> String {
+        "\(coupleId):\(milestone.rawValue)"
+    }
+
+    static func nextMilestone(
+        couple: Couple?,
+        timelineLoaded: Bool,
+        hasCompletedActionNudge: Bool,
+        authorizationStatus: UNAuthorizationStatus,
+        handledKeys: Set<String>
+    ) -> NotificationPrimerMilestone? {
+        guard let couple, couple.status == .active, couple.partner != nil, timelineLoaded else {
+            return nil
+        }
+        guard authorizationStatus == .notDetermined || authorizationStatus == .denied else {
+            return nil
+        }
+        let startedKey = milestoneKey(coupleId: couple.id, milestone: .seasonStarted)
+        if !handledKeys.contains(startedKey) {
+            return .seasonStarted
+        }
+        let completedKey = milestoneKey(coupleId: couple.id, milestone: .firstNudgeCompleted)
+        if hasCompletedActionNudge && !handledKeys.contains(completedKey) {
+            return .firstNudgeCompleted
+        }
+        return nil
+    }
+
+    static func keysToMarkHandled(
+        coupleId: String,
+        milestone: NotificationPrimerMilestone,
+        hasCompletedActionNudge: Bool
+    ) -> [String] {
+        var keys = [milestoneKey(coupleId: coupleId, milestone: milestone)]
+        if milestone == .seasonStarted && hasCompletedActionNudge {
+            keys.append(milestoneKey(coupleId: coupleId, milestone: .firstNudgeCompleted))
+        }
+        return keys
+    }
+}
+
 /// Local-notification fallback: while the app is running, inbox and season changes
 /// become banners. Skipped once APNs is fully ready, since the backend then sends real pushes.
 @MainActor
-final class NotificationService {
+final class NotificationService: ObservableObject {
     static let shared = NotificationService()
 
+    @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
+
+    private let primerStorageKey = "notificationPrimerHandledMilestones"
     private var seenKeys: Set<String>?
     /// Nil until the first `coupleDidUpdate` baseline is recorded.
     private var previousCouple: Couple?
     private var hasCoupleBaseline = false
 
-    func requestAuthorization() async {
+    func handledPrimerKeys(defaults: UserDefaults = .standard) -> Set<String> {
+        Set(defaults.stringArray(forKey: primerStorageKey) ?? [])
+    }
+
+    func markPrimerHandled(
+        coupleId: String,
+        milestone: NotificationPrimerMilestone,
+        hasCompletedActionNudge: Bool,
+        defaults: UserDefaults = .standard
+    ) {
+        var updated = handledPrimerKeys(defaults: defaults)
+        for key in NotificationPrimerPolicy.keysToMarkHandled(
+            coupleId: coupleId,
+            milestone: milestone,
+            hasCompletedActionNudge: hasCompletedActionNudge
+        ) {
+            updated.insert(key)
+        }
+        defaults.set(Array(updated).sorted(), forKey: primerStorageKey)
+    }
+
+    @discardableResult
+    func refreshAuthorizationStatus() async -> UNAuthorizationStatus {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        let status = settings.authorizationStatus
+        authorizationStatus = status
+        if status == .authorized || status == .provisional || status == .ephemeral {
+            UIApplication.shared.registerForRemoteNotifications()
+            await PushRegistration.shared.registerIfReady()
+        }
+        return status
+    }
+
+    @discardableResult
+    func requestAuthorization() async -> Bool {
         let center = UNUserNotificationCenter.current()
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-        if granted {
-            UIApplication.shared.registerForRemoteNotifications()
-        }
+        _ = await refreshAuthorizationStatus()
+        return granted
     }
 
     func inboxDidUpdate(_ inbox: Inbox) {

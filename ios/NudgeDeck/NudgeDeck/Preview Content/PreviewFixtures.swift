@@ -19,7 +19,8 @@ enum PreviewData {
         timeZone: "America/Los_Angeles",
         utcOffsetMinutes: -420,
         quietStartMinutes: nil,
-        quietEndMinutes: nil
+        quietEndMinutes: nil,
+        remindersEnabled: true
     )
 
     static let partner = Player(
@@ -28,7 +29,8 @@ enum PreviewData {
         timeZone: "Europe/London",
         utcOffsetMinutes: 60,
         quietStartMinutes: 23 * 60,
-        quietEndMinutes: 7 * 60
+        quietEndMinutes: 7 * 60,
+        remindersEnabled: true
     )
 
     static let meProfile = Me(
@@ -39,7 +41,8 @@ enum PreviewData {
         quietStartMinutes: nil,
         quietEndMinutes: nil,
         coupleId: "couple_1",
-        isDevAccount: true
+        isDevAccount: true,
+        remindersEnabled: true
     )
 
     // MARK: Couples
