@@ -56,9 +56,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        UIBackgroundModes:
-          - remote-notification
-        NSMicrophoneUsageDescription: Record a voice note as proof you completed a card.
+        NSMicrophoneUsageDescription: Record a voice note as proof you completed a Nudge to share with your partner.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     settings:

@@ -9,6 +9,7 @@
  */
 
 import type * as apns from "../apns.js";
+import type * as appleAuth from "../appleAuth.js";
 import type * as auth from "../auth.js";
 import type * as cards from "../cards.js";
 import type * as couples from "../couples.js";
@@ -35,6 +36,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   apns: typeof apns;
+  appleAuth: typeof appleAuth;
   auth: typeof auth;
   cards: typeof cards;
   couples: typeof couples;

@@ -78,12 +78,17 @@ Set these in the Convex dashboard (Settings, then Environment Variables) or with
 
 | Variable | Purpose |
 | --- | --- |
-| `APPLE_BUNDLE_ID` | Audience for Sign in with Apple tokens. Defaults to `com.jamesshah.nudgedeck`. |
+| `APPLE_BUNDLE_ID` | Audience / `client_id` for Sign in with Apple tokens. Defaults to `com.jamesshah.nudgedeck`. |
+| `APPLE_TEAM_ID` | Your Apple Developer team ID, used to sign the client secret for Sign in with Apple `/auth/token` and `/auth/revoke`. |
+| `APPLE_KEY_ID` | Key ID of your Sign in with Apple auth key (.p8). |
+| `APPLE_PRIVATE_KEY` | Contents of the Sign in with Apple .p8 file. Literal `\n` sequences are accepted. |
 | `ALLOW_DEV_SIGNIN` | Set to `true` to allow the name-only test sign-in (`auth:signInDev`). Any other value, or leaving it unset, rejects it. Never set it on production. |
 | `APNS_KEY_ID` | Key ID of your APNs auth key (.p8). |
 | `APNS_TEAM_ID` | Your Apple Developer team ID. |
 | `APNS_PRIVATE_KEY` | Contents of the .p8 file. Literal `\n` sequences are accepted. |
 | `APNS_TOPIC` | The app's bundle ID, e.g. `com.jamesshah.nudgedeck`. |
+
+Without `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and `APPLE_PRIVATE_KEY`, Sign in with Apple still works, but refresh token exchange and `/auth/revoke` on account deletion are skipped (create a Sign in with Apple key in the Apple Developer portal and set all three on production).
 
 Without all four `APNS_*` variables, provider pushes are skipped. The app keeps its
 local-notification fallback enabled, but that fallback is driven by the live Convex

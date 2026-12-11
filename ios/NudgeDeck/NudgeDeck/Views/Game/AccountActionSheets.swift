@@ -48,6 +48,8 @@ struct SignOutSheet: View {
                 }
             }
         }
+        // The app-level alert can't present over this sheet, so surface errors here.
+        .errorAlert($session.errorMessage)
     }
 }
 
@@ -61,6 +63,11 @@ struct DeleteAccountSheet: View {
             return "This permanently deletes your account and signs you out. You'll also unpair from \(store.partnerName)."
         }
         return "This permanently deletes your account, any open invite, and signs you out. This can't be undone."
+    }
+
+    private var signedInWithApple: Bool {
+        if case .signedIn(_, let me) = session.state { return !me.isDevAccount }
+        return false
     }
 
     var body: some View {
@@ -77,6 +84,13 @@ struct DeleteAccountSheet: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                if signedInWithApple {
+                    Text("We'll also ask Apple to revoke Sign in with Apple for Nudge Deck. You can manage it anytime in iOS Settings → Apple Account → Sign in with Apple.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("deleteAccountAppleFootnote")
+                }
                 Spacer(minLength: 0)
                 Button(role: .destructive) {
                     Task {
@@ -108,5 +122,7 @@ struct DeleteAccountSheet: View {
                 }
             }
         }
+        // The app-level alert can't present over this sheet, so surface errors here.
+        .errorAlert($session.errorMessage)
     }
 }

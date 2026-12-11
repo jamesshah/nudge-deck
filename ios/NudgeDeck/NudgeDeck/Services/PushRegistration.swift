@@ -37,12 +37,15 @@ final class PushRegistration {
         }
     }
 
-    func sessionDidEnd() {
-        if let deviceToken, let sessionToken {
-            let args: [String: ConvexEncodable?] = ["sessionToken": sessionToken, "apnsToken": deviceToken]
-            Task { try? await Backend.client.mutation("devices:unregister", with: args) }
-        }
+    /// Awaits `devices:unregister` so callers can invalidate the session afterwards
+    /// without racing it. Pass `unregisterRemote: false` when the server already removed the device.
+    func sessionDidEnd(unregisterRemote: Bool = true) async {
+        let endingSessionToken = sessionToken
         sessionToken = nil
+        if unregisterRemote, let deviceToken, let endingSessionToken {
+            let args: [String: ConvexEncodable?] = ["sessionToken": endingSessionToken, "apnsToken": deviceToken]
+            try? await Backend.client.mutation("devices:unregister", with: args)
+        }
         backendCanPush = false
         NotificationService.shared.reset()
         NotificationRouter.shared.consume()

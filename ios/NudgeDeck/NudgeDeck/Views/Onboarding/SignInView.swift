@@ -42,22 +42,40 @@ struct SignInView: View {
             if session.pendingAppleCredentials != nil {
                 appleNamePrompt
             } else {
-                SignInWithAppleButton(.signIn) { request in
-                    request.requestedScopes = [.fullName]
-                } onCompletion: { result in
-                    Task { await session.handleAppleSignIn(result) }
+                VStack(spacing: 14) {
+                    SignInWithAppleButton(.signIn) { request in
+                        request.requestedScopes = [.fullName]
+                    } onCompletion: { result in
+                        Task { await session.handleAppleSignIn(result) }
+                    }
+                    .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                    // The underlying Apple button keeps its first style, so rebuild it when the scheme changes.
+                    .id(colorScheme)
+                    .frame(height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    legalLinks
                 }
-                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                // The underlying Apple button keeps its first style, so rebuild it when the scheme changes.
-                .id(colorScheme)
-                .frame(height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
 
             #if DEBUG
             if showsDevSignIn && session.pendingAppleCredentials == nil { devSignIn }
             #endif
         }
+    }
+
+    private var legalLinks: some View {
+        HStack(spacing: 8) {
+            Link("Privacy Policy", destination: LegalLinks.privacyPolicy)
+                .accessibilityIdentifier("signInPrivacyPolicy")
+            Text("·")
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+            Link("Terms of Service", destination: LegalLinks.termsOfService)
+                .accessibilityIdentifier("signInTermsOfService")
+        }
+        .font(.footnote)
+        .tint(.secondary)
+        .multilineTextAlignment(.center)
     }
 
     private var appleNamePrompt: some View {

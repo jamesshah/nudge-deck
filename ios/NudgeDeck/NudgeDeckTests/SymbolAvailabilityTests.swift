@@ -14,6 +14,8 @@ final class SymbolAvailabilityTests: XCTestCase {
         "tray.full.fill", "trophy", "trophy.fill", "video.fill", "waveform",
         "mic.circle.fill", "stop.circle.fill", "play.circle.fill", "pause.circle.fill", "doc.on.doc",
         "trophy.fill", "xmark.circle.fill", "bolt.fill",
+        "person.crop.circle", "rectangle.portrait.and.arrow.right", "trash",
+        "hand.raised", "doc.text", "envelope",
     ]
 
     func testEverySymbolExists() {

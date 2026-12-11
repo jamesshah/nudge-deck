@@ -34,4 +34,9 @@ enum AppleDisplayName {
         map[userId] = String(trimmed.prefix(40))
         UserDefaults.standard.set(map, forKey: defaultsKey)
     }
+
+    /// Forget every cached name, e.g. after the account is deleted.
+    static func clearAll() {
+        UserDefaults.standard.removeObject(forKey: defaultsKey)
+    }
 }

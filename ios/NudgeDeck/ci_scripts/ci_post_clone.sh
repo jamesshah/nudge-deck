@@ -15,5 +15,5 @@ case "$CI_BUILD_NUMBER" in
 esac
 
 cd "$(dirname "$0")/.."
-sed -i '' "s/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = ${CI_BUILD_NUMBER};/g" \
+sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = ${CI_BUILD_NUMBER};/g" \
   NudgeDeck.xcodeproj/project.pbxproj
