@@ -12,6 +12,8 @@ on:
     branches: [main]
     paths-ignore:
       - "landing/**"
+      - "docs/**"
+      - ".github/**"
 
 permissions:
   contents: write
